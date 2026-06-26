@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>M0 — Olá, Sensor!</title>
+  <style>
+    /* ===== Estilo: simples, grande, legível no celular ===== */
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #0d1117;
+      color: #e6edf3;
+      min-height: 100vh;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    h1 { font-size: 1.4rem; text-align: center; }
+    .sub { text-align: center; color: #8b949e; font-size: .9rem; margin-top: -8px; }
+
+    #botaoLigar {
+      background: #238636; color: white; border: none;
+      padding: 18px; font-size: 1.2rem; border-radius: 12px;
+      cursor: pointer; font-weight: bold;
+    }
+    #botaoLigar:active { background: #1a6e2b; }
+
+    .card {
+      background: #161b22; border: 1px solid #30363d;
+      border-radius: 12px; padding: 16px;
+    }
+    .eixo { margin-bottom: 14px; }
+    .eixo:last-child { margin-bottom: 0; }
+    .eixo-topo { display: flex; justify-content: space-between; font-size: .9rem; margin-bottom: 6px; }
+    .eixo-nome { font-weight: bold; }
+    .eixo-valor { font-family: monospace; color: #58a6ff; }
+
+    /* barra central: zero no meio, vai pra esquerda/direita */
+    .trilha {
+      position: relative; height: 22px; background: #0d1117;
+      border-radius: 6px; overflow: hidden;
+    }
+    .meio { position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #30363d; }
+    .barra {
+      position: absolute; top: 0; bottom: 0; left: 50%;
+      background: #58a6ff; transition: width .05s linear, transform .05s linear;
+      width: 0;
+    }
+
+    #magnitude { text-align: center; font-size: 2rem; font-family: monospace; color: #58a6ff; }
+    #magLabel { text-align: center; color: #8b949e; font-size: .8rem; }
+
+    #status { text-align: center; font-size: .85rem; padding: 10px; border-radius: 8px; }
+    .ok { background: #1a3a1a; color: #7ee787; }
+    .erro { background: #3a1a1a; color: #ff7b72; }
+    .hide { display: none; }
+
+    .dica { font-size: .8rem; color: #8b949e; line-height: 1.5; }
+    code { background: #161b22; padding: 2px 6px; border-radius: 4px; color: #79c0ff; }
+  </style>
+</head>
+<body>
+
+  <h1>🤖 M0 — Olá, Sensor!</h1>
+  <p class="sub">Seu celular já é um robô. Vamos ler os sentidos dele.</p>
+
+  <button id="botaoLigar">▶ Ligar sensores</button>
+
+  <div id="status" class="hide"></div>
+
+  <!-- Painel de leitura: escondido até ligar -->
+  <div id="painel" class="hide">
+    <div class="card">
+      <div class="eixo">
+        <div class="eixo-topo"><span class="eixo-nome">X (esquerda ↔ direita)</span><span class="eixo-valor" id="valX">0.00</span></div>
+        <div class="trilha"><div class="meio"></div><div class="barra" id="barX"></div></div>
+      </div>
+      <div class="eixo">
+        <div class="eixo-topo"><span class="eixo-nome">Y (frente ↔ trás)</span><span class="eixo-valor" id="valY">0.00</span></div>
+        <div class="trilha"><div class="meio"></div><div class="barra" id="barY"></div></div>
+      </div>
+      <div class="eixo">
+        <div class="eixo-topo"><span class="eixo-nome">Z (cima ↔ baixo)</span><span class="eixo-valor" id="valZ">0.00</span></div>
+        <div class="trilha"><div class="meio"></div><div class="barra" id="barZ"></div></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div id="magnitude">0.00</div>
+      <div id="magLabel">força total (m/s²) — parado mostra ~9.8 (gravidade!)</div>
+    </div>
+
+    <div class="card dica">
+      <b>🧪 Experimente:</b><br>
+      • Deite o celular na mesa → Z ≈ 9.8, X e Y ≈ 0.<br>
+      • Incline pro lado → X muda.<br>
+      • Chacoalhe → todos os números pulam.<br><br>
+      <b>Por quê?</b> O acelerômetro mede aceleração <i>em cada direção</i>.
+      Parado, ele ainda sente a <b>gravidade</b> puxando pra baixo (~9.8 m/s²).
+      É o mesmo sensor que robôs usam pra saber pra onde é "embaixo".
+    </div>
+  </div>
+
+  <div class="card dica" id="explica">
+    <b>O que é isto?</b> Este é o Módulo 0 do curso. Uma página só, sem instalar nada.
+    Ela lê o <b>acelerômetro</b> do seu celular — o sensor que sabe se você está
+    inclinando, parado ou em movimento.<br><br>
+    ⚠️ Precisa de <b>HTTPS</b> (ex: GitHub Pages) e, no iPhone, você precisa
+    <b>tocar no botão</b> pra liberar o sensor. Por isso o botão existe.
+  </div>
+
+<script>
+// ============================================================
+//  M0 — Olá, Sensor!   (curso de robótica no celular)
+//  Lê o acelerômetro via DeviceMotion API. Vanilla JS, zero libs.
+// ============================================================
+
+const status   = document.getElementById('status');
+const painel    = document.getElementById('painel');
+const botao     = document.getElementById('botaoLigar');
+const explica   = document.getElementById('explica');
+
+const ESCALA = 20; // m/s² que enche metade da barra (chacoalhão forte ~20)
+
+function mostraStatus(msg, tipo) {
+  status.textContent = msg;
+  status.className = tipo; // 'ok' ou 'erro'
+}
+
+// Desenha um eixo: número + barra que cresce do centro pra um lado
+function desenhaEixo(valor, elValor, elBarra) {
+  elValor.textContent = valor.toFixed(2);
+  // fração de -1 a 1, limitada
+  let f = Math.max(-1, Math.min(1, valor / ESCALA));
+  const largura = Math.abs(f) * 50; // % (metade da trilha = 50%)
+  elBarra.style.width = largura + '%';
+  // valor negativo cresce pra esquerda do centro
+  elBarra.style.transform = f < 0 ? 'translateX(-100%)' : 'translateX(0)';
+}
+
+// Chamado a cada nova leitura do sensor (~60x por segundo)
+function aoMover(evento) {
+  // accelerationIncludingGravity = inclui a gravidade (bom pra sentir "embaixo")
+  const a = evento.accelerationIncludingGravity;
+  if (!a || a.x === null) {
+    mostraStatus('Sensor não retornou dados. Seu aparelho tem acelerômetro?', 'erro');
+    return;
+  }
+  desenhaEixo(a.x, valX, barX);
+  desenhaEixo(a.y, valY, barY);
+  desenhaEixo(a.z, valZ, barZ);
+
+  // magnitude = tamanho do vetor = sqrt(x²+y²+z²). Parado ≈ 9.8 (gravidade)
+  const mag = Math.sqrt(a.x*a.x + a.y*a.y + a.z*a.z);
+  document.getElementById('magnitude').textContent = mag.toFixed(2);
+}
+
+const valX = document.getElementById('valX'), barX = document.getElementById('barX');
+const valY = document.getElementById('valY'), barY = document.getElementById('barY');
+const valZ = document.getElementById('valZ'), barZ = document.getElementById('barZ');
+
+function comecaAEscutar() {
+  if (!('DeviceMotionEvent' in window)) {
+    mostraStatus('Este navegador não suporta DeviceMotion. Tente Chrome ou Safari no celular.', 'erro');
+    return;
+  }
+  window.addEventListener('devicemotion', aoMover);
+  painel.classList.remove('hide');
+  explica.classList.add('hide');
+  botao.classList.add('hide');
+  status.classList.remove('hide');
+  mostraStatus('✅ Sensores ligados! Mexa o celular.', 'ok');
+}
+
+botao.addEventListener('click', async () => {
+  // iOS 13+ exige pedir permissão DENTRO de um toque do usuário
+  if (typeof DeviceMotionEvent !== 'undefined' &&
+      typeof DeviceMotionEvent.requestPermission === 'function') {
+    try {
+      const resp = await DeviceMotionEvent.requestPermission();
+      if (resp === 'granted') {
+        comecaAEscutar();
+      } else {
+        mostraStatus('Permissão negada. Recarregue e toque "Permitir".', 'erro');
+        status.classList.remove('hide');
+      }
+    } catch (e) {
+      mostraStatus('Erro ao pedir permissão. Está em HTTPS? ' + e.message, 'erro');
+      status.classList.remove('hide');
+    }
+  } else {
+    // Android / desktop: sem pedido explícito, só começa
+    comecaAEscutar();
+  }
+});
+</script>
+</body>
+</html>
